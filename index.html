@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BINGO — Smart Trash Bin IoT Monitoring Dashboard</title>
+  <meta name="description" content="BINGO (Bin Got You) — Smart waste bin capacity and microclimate IoT monitoring dashboard." />
+
+  <!-- Google Fonts: Montserrat (Display) + Poppins (UI & Data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Chart.js & Lucide Icons CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js" defer></script>
+  <script src="https://unpkg.com/lucide@0.447.0/dist/umd/lucide.min.js" defer></script>
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Command Header (Inspired by reference, themed to BINGO Green Palette) -->
+    <header class="cmd-header" aria-label="Navigasi Utama">
+      <div class="cmd-header-inner">
+        <!-- Left Cluster: Brand + Bracketed Live Status & Range -->
+        <div class="cmd-left">
+          <div style="display: flex; align-items: center; gap: 0.65rem;">
+            <img src="img/Foto Rifqi.jpg" alt="Foto Rifqi" aria-hidden="true" style="width: 50px; height: 50px; border-radius: 50%; object-fit: cover;overflow: hidden;" />
+            <h6>Muhammad Rifqi Abdul Ropiq 2510437</h6>
+          </div>
+
+          <div class="bracket-group">
+            <!-- Bracket 1: Live Supabase Connection Indicator -->
+            <div class="bracket-box" id="headerConnBox" data-state="connecting" aria-live="polite" title="Status koneksi Supabase">
+             
+              <div class="bracket-content">
+                <span class="conn-dot" id="headerConnDot" aria-hidden="true"></span>
+                <span class="conn-text" id="headerConnText">Menghubungkan...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center Cluster: Angled Trapezoid Title Bezel -->
+        <div class="cmd-center">
+          <div class="cmd-title-bezel">
+            <h1 class="cmd-title">BINGO Monitoring Dashboard</h1>
+          </div>
+        </div>
+
+        <!-- Right Cluster: Navigation Tabs + Live Microclimate + Digital Clock -->
+        <div class="cmd-right">
+          <nav class="cmd-nav" aria-label="Menu Utama">
+            <button class="cmd-tab is-active" type="button" data-view="dashboard" id="navDashboard" role="tab" aria-selected="true">
+              Dashboard
+            </button>
+            <button class="cmd-tab" type="button" data-view="settings" id="navSettings" role="tab" aria-selected="false">
+              Settings
+            </button>
+          </nav>
+
+          <div class="cmd-telemetry" aria-label="Ringkasan iklim mikro & waktu">
+            <div class="cmd-climate">
+              <i data-lucide="thermometer" aria-hidden="true"></i>
+              <div class="cmd-climate-vals">
+                <strong id="headerTempVal">--.-°C</strong>
+                <span id="headerHumVal">--% RH</span>
+              </div>
+            </div>
+
+            <div class="cmd-clock">
+              <span class="cmd-time" id="currentTime">--:--:--</span>
+              <span class="cmd-date" id="currentDate">----/--/--</span>
+            </div>
+          </div>
+
+          <button class="hamburger-btn" id="hamburgerBtn" type="button" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mobileNavDrawer">
+            <i data-lucide="menu" id="hamburgerIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Dropdown Drawer -->
+      <div class="mobile-nav-drawer" id="mobileNavDrawer" hidden>
+        <nav class="mobile-nav-links" aria-label="Menu Mobile">
+          <button class="mobile-nav-item is-active" type="button" data-view="dashboard" id="mobileNavDashboard">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Dashboard</span>
+          </button>
+          <button class="mobile-nav-item" type="button" data-view="settings" id="mobileNavSettings">
+            <i data-lucide="settings"></i>
+            <span>Settings</span>
+          </button>
+        </nav>
+        <div class="mobile-drawer-footer">
+          <div class="mobile-conn-pill" id="mobileConnPill" data-state="connecting">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="mobileConnText">Menghubungkan...</span>
+          </div>
+          <span class="mobile-clock-inline" id="mobileTimeInline">--:--:--</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <div class="main-wrapper">
+      <!-- VIEW 1: DASHBOARD (Data-First Highlight Layout) -->
+      <main class="page-view is-active" id="viewDashboard" aria-label="Dashboard Pemantauan BINGO">
+        <!-- Connection Alert Strip (Shown only on connection error or empty table so user always knows state) -->
+        <div class="live-alert-strip" id="dashboardConnAlert" hidden role="status">
+          <i data-lucide="alert-circle" id="dashboardConnAlertIcon"></i>
+          <div class="live-alert-text">
+            <strong id="dashboardConnAlertTitle">Status Koneksi</strong>
+            <span id="dashboardConnAlertDetail"></span>
+          </div>
+          <button class="btn btn-subtle" type="button" id="dashboardGoSettingsBtn">Periksa Settings</button>
+        </div>
+
+        <!-- B. Hero Section – Bin Monitoring -->
+        <section class="hero-card" aria-label="Pemantauan Utama Tempat Sampah BINGO">
+          <div class="hero-grid">
+            <!-- 1. Ilustrasi Tempat Sampah BINGO -->
+            <div class="hero-bin-stage">
+              <div class="bin-illustration-frame" id="binIllustrationFrame">
+                <svg class="bin-svg" viewBox="0 0 260 300" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Ilustrasi kapasitas tempat sampah pintar BINGO">
+                  <defs>
+                    <linearGradient id="binBodyGrad" x1="55" y1="74" x2="205" y2="274" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+                      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.06" />
+                    </linearGradient>
+                    <linearGradient id="wasteFillGrad" x1="130" y1="88" x2="130" y2="262" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" id="wasteGradTop" stop-color="#D9EE83" />
+                      <stop offset="100%" id="wasteGradBottom" stop-color="#6FB468" />
+                    </linearGradient>
+                    <clipPath id="binChamberClip">
+                      <path d="M68 88H192L181 258C180.5 264.5 175.1 269.5 168.6 269.5H91.4C84.9 269.5 79.5 264.5 79 258L68 88Z" />
+                    </clipPath>
+                  </defs>
+
+                  <ellipse cx="130" cy="280" rx="74" ry="8" fill="#0E2E28" fill-opacity="0.45" />
+
+                  <g class="bin-lid">
+                    <path d="M52 64C52 57.37 57.37 52 64 52H196C202.63 52 208 57.37 208 64V73H52V64Z" fill="#133D35" stroke="#B8D9C4" stroke-opacity="0.45" stroke-width="1.6" />
+                    <rect x="104" y="42" width="52" height="10" rx="5" fill="#244A32" stroke="#B8D9C4" stroke-opacity="0.5" stroke-width="1.4" />
+                    <rect x="104" y="73" width="52" height="11" rx="3" fill="#0F3029" stroke="#D9EE83" stroke-width="1.2" />
+                    <circle cx="117" cy="78.5" r="3" fill="#D9EE83" />
+                    <circle cx="143" cy="78.5" r="3" fill="#D9EE83" />
+                  </g>
+
+                  <path d="M60 76H200L187.5 262C186.8 270.4 179.8 277 171.4 277H88.6C80.2 277 73.2 270.4 72.5 262L60 76Z" fill="url(#binBodyGrad)" stroke="#B8D9C4" stroke-opacity="0.55" stroke-width="2" />
+                  <path d="M68 88H192L181 258C180.5 264.5 175.1 269.5 168.6 269.5H91.4C84.9 269.5 79.5 264.5 79 258L68 88Z" fill="#0F3029" fill-opacity="0.65" />
+
+                  <g clip-path="url(#binChamberClip)">
+                    <rect id="binWasteRect" x="62" y="156" width="136" height="120" fill="url(#wasteFillGrad)" />
+                    <rect id="binWasteSurface" x="62" y="154" width="136" height="4" fill="#FFFFFF" fill-opacity="0.38" />
+                    <line id="binSonarBeam" x1="130" y1="84" x2="130" y2="154" stroke="#D9EE83" stroke-width="1.6" stroke-dasharray="4 4" stroke-opacity="0.85" />
+                  </g>
+
+                  <g class="bin-scale-marks" opacity="0.72">
+                    <line x1="184" y1="124" x2="195" y2="124" stroke="#F87171" stroke-width="1.6" />
+                    <text x="199" y="127" fill="#FCA5A5" font-size="9" font-weight="700" font-family="Poppins, sans-serif">80%</text>
+
+                    <line x1="181" y1="179" x2="192" y2="179" stroke="#FBBF24" stroke-width="1.5" />
+                    <text x="196" y="182" fill="#FDE68A" font-size="9" font-weight="600" font-family="Poppins, sans-serif">50%</text>
+
+                    <line x1="178" y1="215" x2="189" y2="215" stroke="#B8D9C4" stroke-width="1.5" />
+                    <text x="193" y="218" fill="#B8D9C4" font-size="9" font-weight="600" font-family="Poppins, sans-serif">30%</text>
+                  </g>
+
+                  <rect x="103" y="232" width="54" height="20" rx="6" fill="#174C43" fill-opacity="0.88" stroke="#B8D9C4" stroke-opacity="0.45" />
+                  <text x="130" y="245.5" text-anchor="middle" fill="#F7F7EE" font-size="9.5" font-weight="700" letter-spacing="1.5" font-family="Montserrat, sans-serif">BINGO</text>
+                </svg>
+
+                <div class="bin-level-caption" id="heroLevelStage">--</div>
+              </div>
+            </div>
+
+            <!-- 2-6. Circular Gauge, Big Percentage, Status & Distance Highlight -->
+            <div class="hero-metrics">
+              <div class="hero-top-row">
+                <div class="hero-status-meta">
+                  <span class="hero-sync-label" id="heroLastUpdate">Sync: --</span>
+                  <h2 class="hero-heading">Kapasitas Tempat Sampah</h2>
+                </div>
+                <span class="status-badge" id="heroStatusBadge" data-status="KOSONG">--</span>
+              </div>
+
+              <div class="hero-gauge-row">
+                <div class="gauge-wrap" role="img" aria-label="Circular gauge persentase keterisian">
+                  <svg class="gauge-svg" viewBox="0 0 180 180">
+                    <defs>
+                      <linearGradient id="gaugeStrokeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="#D9EE83" />
+                        <stop offset="100%" stop-color="#B8D9C4" />
+                      </linearGradient>
+                    </defs>
+                    <circle class="gauge-track" cx="90" cy="90" r="74" />
+                    <circle class="gauge-progress" id="heroGaugeCircle" cx="90" cy="90" r="74" />
+                  </svg>
+                  <div class="gauge-center">
+                    <span class="gauge-value" id="heroPercentValue">--%</span>
+                    <span class="gauge-label">ISI</span>
+                  </div>
+                </div>
+
+                <div class="hero-details">
+                  <p class="detail-value-title" id="heroCapacityDesc">--</p>
+
+                  <div class="hero-distance-pill">
+                    <div class="distance-icon-wrap" aria-hidden="true">
+                      <i data-lucide="arrow-down-to-line"></i>
+                    </div>
+                    <div>
+                      <span class="distance-pill-label">Jarak Permukaan</span>
+                      <div class="distance-pill-value">
+                        <strong id="heroDistanceValue">--</strong>
+                        <span>cm</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- C. Sensor Overview – 4 KPI Highlight Cards -->
+        <section class="section-block" aria-label="Ringkasan 4 Variabel Sensor">
+          <div class="kpi-grid">
+            <!-- 1. Temperature -->
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Temperature</span>
+                <span class="kpi-icon" aria-hidden="true">
+                  <i data-lucide="thermometer"></i>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiTempValue">--</span>
+                <span class="kpi-unit">°C</span>
+              </div>
+              <div class="kpi-foot">
+                <span class="kpi-indicator" id="kpiTempCondition">--</span>
+                <span class="kpi-source">DHT11</span>
+              </div>
+            </article>
+
+            <!-- 2. Humidity -->
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Humidity</span>
+                <span class="kpi-icon" aria-hidden="true">
+                  <i data-lucide="droplets"></i>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiHumidityValue">--</span>
+                <span class="kpi-unit">% RH</span>
+              </div>
+              <div class="kpi-foot">
+                <span class="kpi-indicator" id="kpiHumidityCondition">--</span>
+                <span class="kpi-source">DHT11</span>
+              </div>
+            </article>
+
+            <!-- 3. Distance -->
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span class="kpi-label">Distance</span>
+                <span class="kpi-icon" aria-hidden="true">
+                  <i data-lucide="ruler"></i>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiDistanceValue">--</span>
+                <span class="kpi-unit">cm</span>
+              </div>
+              <div class="kpi-foot">
+                <span class="kpi-indicator" id="kpiDistanceCondition">--</span>
+                <span class="kpi-source">HC-SR04</span>
+              </div>
+            </article>
+
+            <!-- 4. Bin Capacity -->
+            <article class="kpi-card kpi-card-accent">
+              <div class="kpi-head">
+                <span class="kpi-label">Bin Capacity</span>
+                <span class="kpi-icon" aria-hidden="true">
+                  <i data-lucide="gauge"></i>
+                </span>
+              </div>
+              <div class="kpi-value-row">
+                <span class="kpi-value" id="kpiCapacityValue">--</span>
+                <span class="kpi-unit">%</span>
+              </div>
+              <div class="kpi-progress-track" aria-hidden="true">
+                <div class="kpi-progress-bar" id="kpiCapacityBar" style="width: 0%;"></div>
+              </div>
+              <div class="kpi-foot">
+                <span class="kpi-indicator" id="kpiCapacityCondition">--</span>
+                <span class="kpi-source">ESP32</span>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- D. Historical Sensor Analytics -->
+        <section class="section-block" aria-label="Grafik Historis Sensor">
+          <div class="section-head section-head-wrap">
+            <h2 class="section-title">Sensor Analytics</h2>
+
+            <div class="time-filter" role="group" aria-label="Filter rentang waktu grafik">
+              <button class="filter-btn is-active" type="button" data-range="1h">1 Jam</button>
+              <button class="filter-btn" type="button" data-range="6h">6 Jam</button>
+              <button class="filter-btn" type="button" data-range="24h">24 Jam</button>
+              <button class="filter-btn" type="button" data-range="7d">7 Hari</button>
+            </div>
+          </div>
+
+          <div class="charts-grid">
+            <article class="chart-card">
+              <div class="chart-card-head">
+                <h3>Bin Capacity</h3>
+                <span class="chart-unit-badge">%</span>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="chartCapacity"></canvas>
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card-head">
+                <h3>Temperature</h3>
+                <span class="chart-unit-badge">°C</span>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="chartTemperature"></canvas>
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card-head">
+                <h3>Humidity</h3>
+                <span class="chart-unit-badge">% RH</span>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="chartHumidity"></canvas>
+              </div>
+            </article>
+
+            <article class="chart-card">
+              <div class="chart-card-head">
+                <h3>Distance</h3>
+                <span class="chart-unit-badge">cm</span>
+              </div>
+              <div class="chart-canvas-wrap">
+                <canvas id="chartDistance"></canvas>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- E. Current Bin Condition & F. Recent Sensor Records -->
+        <section class="lower-grid" aria-label="Kondisi Terkini dan Riwayat Sensor">
+          <!-- E. Current Bin Condition -->
+          <article class="condition-card" aria-labelledby="conditionHeading">
+            <div class="card-head-row">
+              <h2 class="section-title" id="conditionHeading">Current Condition</h2>
+              <span class="status-badge" id="condStatusBadge" data-status="KOSONG">--</span>
+            </div>
+
+            <div class="condition-metrics">
+              <div class="cond-metric-item">
+                <span class="cond-metric-label">Isi</span>
+                <strong class="cond-metric-val" id="condCapacityVal">--%</strong>
+              </div>
+              <div class="cond-metric-item">
+                <span class="cond-metric-label">Suhu</span>
+                <strong class="cond-metric-val" id="condTempVal">-- °C</strong>
+              </div>
+              <div class="cond-metric-item">
+                <span class="cond-metric-label">Kelembapan</span>
+                <strong class="cond-metric-val" id="condHumVal">-- %</strong>
+              </div>
+            </div>
+
+            <div class="condition-alert" id="conditionAlertBox" data-level="normal">
+              <div class="condition-alert-icon" aria-hidden="true">
+                <i data-lucide="shield-check" id="conditionAlertIcon"></i>
+              </div>
+              <div class="condition-alert-body">
+                <strong class="condition-alert-title" id="conditionAlertTitle">--</strong>
+                <p class="condition-alert-message" id="conditionAlertMessage">--</p>
+              </div>
+            </div>
+          </article>
+
+          <!-- F. Recent Sensor Records -->
+          <article class="records-card" aria-labelledby="recordsHeading">
+            <div class="card-head-row">
+              <h2 class="section-title" id="recordsHeading">Recent Sensor Records</h2>
+              <button class="btn btn-subtle" type="button" id="viewAllRecordsBtn" aria-expanded="false">
+                <span>View All</span>
+                <i data-lucide="chevron-down"></i>
+              </button>
+            </div>
+
+            <div class="table-responsive">
+              <table class="records-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Waktu</th>
+                    <th scope="col">Suhu (°C)</th>
+                    <th scope="col">Kelembapan (%)</th>
+                    <th scope="col">Jarak (cm)</th>
+                    <th scope="col">Isi (%)</th>
+                    <th scope="col">Status</th>
+                  </tr>
+                </thead>
+                <tbody id="recordsTableBody">
+                  <!-- Populated by script.js -->
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+      </main>
+
+      <!-- VIEW 2: SETTINGS -->
+      <main class="page-view" id="viewSettings" aria-labelledby="settingsHeading" hidden>
+        <div class="settings-page-head">
+          <h2 class="page-title" id="settingsHeading">Supabase Connection Settings</h2>
+          <button class="btn btn-outline" type="button" id="backToDashboardBtn">
+            <i data-lucide="arrow-left"></i>
+            <span>Back to Dashboard</span>
+          </button>
+        </div>
+
+        <section class="settings-container" aria-label="Konfigurasi Supabase">
+          <article class="settings-card">
+            <!-- Clear Live Connection Diagnostic Card -->
+            <div class="conn-diag-box" id="settingsConnDiag" data-state="connecting" aria-live="polite">
+              <div class="conn-diag-head">
+                <span class="conn-dot" aria-hidden="true"></span>
+                <strong id="settingsDiagTitle">Memeriksa koneksi ke Supabase...</strong>
+                <span class="conn-http-badge" id="settingsDiagBadge">CHECKING</span>
+              </div>
+              <p class="conn-diag-detail" id="settingsDiagDetail">Menguji endpoint REST API dan kredensial yang aktif.</p>
+              <p class="conn-diag-endpoint" id="settingsDiagEndpoint"></p>
+            </div>
+
+            <form id="supabaseSettingsForm" class="settings-form" novalidate>
+              <!-- 1. Supabase Project URL / Endpoint -->
+              <div class="form-group">
+                <label for="supabaseUrl">Supabase Project URL / REST Endpoint</label>
+                <input
+                  type="url"
+                  id="supabaseUrl"
+                  name="supabaseUrl"
+                  value="https://zvyyhhfphtwnxbjqbmjx.supabase.co/rest/v1/log_sensor"
+                  placeholder="https://your-project.supabase.co/rest/v1/log_sensor"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <p class="field-error" id="supabaseUrlError" role="alert" hidden></p>
+              </div>
+
+              <!-- 2. Supabase API Key -->
+              <div class="form-group">
+                <label for="supabaseApiKey">Supabase API Key</label>
+                <div class="input-with-action">
+                  <input
+                    type="password"
+                    id="supabaseApiKey"
+                    name="supabaseApiKey"
+                    value="sb_publishable_KbrFIblmuAEFBRq4d1xuJw_Y3Mw9aie"
+                    placeholder="Enter your Supabase Publishable / Anon Key"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button
+                    type="button"
+                    class="toggle-visibility-btn"
+                    id="toggleApiKeyBtn"
+                    aria-label="Show API Key"
+                    aria-pressed="false"
+                  >
+                    <i data-lucide="eye" id="toggleApiKeyIcon"></i>
+                    <span id="toggleApiKeyLabel">Show</span>
+                  </button>
+                </div>
+                <p class="field-error" id="supabaseKeyError" role="alert" hidden></p>
+              </div>
+
+              <!-- 3. Table Name -->
+              <div class="form-group">
+                <label for="supabaseTableName">Table Name</label>
+                <input
+                  type="text"
+                  id="supabaseTableName"
+                  name="supabaseTableName"
+                  value="log_sensor"
+                  placeholder="log_sensor"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <p class="field-error" id="supabaseTableError" role="alert" hidden></p>
+              </div>
+
+              <!-- Form Actions -->
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="saveConfigBtn">
+                  <i data-lucide="plug-zap"></i>
+                  <span>Save &amp; Connect</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="resetConfigBtn">
+                  <i data-lucide="rotate-ccw"></i>
+                  <span>Reset Default</span>
+                </button>
+              </div>
+            </form>
+          </article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast" id="toastNotification" hidden>
+      <i data-lucide="check-circle-2" id="toastIcon"></i>
+      <span id="toastMessage"></span>
+    </div>
+  </div>
+</body>
+</html>
