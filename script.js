@@ -86,6 +86,16 @@
   /* ------------------------------------------------------------------------
      2. Live Supabase REST API Fetch & Connection Diagnostics
      ------------------------------------------------------------------------ */
+  async function fetchWithTimeout(url, options, timeoutMs = 8000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function fetchRowsWithOrderFallback(endpoint, apiKey) {
     const headers = {
       apikey: apiKey,
@@ -102,7 +112,7 @@
     let lastResponse = null;
 
     for (let i = 0; i < candidateQueries.length; i += 1) {
-      const res = await fetch(candidateQueries[i], {
+      const res = await fetchWithTimeout(candidateQueries[i], {
         method: "GET",
         headers,
         cache: "no-store"
@@ -209,7 +219,10 @@
       return false;
     }
 
-    document.getElementById("headerTableBadge").textContent = resolved.tableLabel;
+    const headerTableBadge = document.getElementById("headerTableBadge");
+    if (headerTableBadge) {
+      headerTableBadge.textContent = resolved.tableLabel;
+    }
 
     // Show checking state immediately on manual connect or initial check
     if (options.showSuccessToast || appState.connection.state !== "connected") {
@@ -294,12 +307,17 @@
     } catch (err) {
       if (fetchId !== appState.activeFetchId) return false;
 
+      const isTimeout = err && err.name === "AbortError";
       appState.records = [];
       appState.connection = {
         state: "error",
-        title: "Gagal Terhubung (Network / URL Tidak Dijangkau)",
-        detail: `Tidak dapat menjangkau server Supabase. Pastikan URL project benar, aktif, dan mendukung CORS (${err.message || "NetworkError"}).`,
-        badge: "NETWORK ERROR",
+        title: isTimeout
+          ? "Koneksi Timeout (>8 detik)"
+          : "Gagal Terhubung (Network / URL Tidak Dijangkau)",
+        detail: isTimeout
+          ? "Server Supabase tidak merespons dalam 8 detik. Periksa koneksi internet atau URL endpoint."
+          : `Tidak dapat menjangkau server Supabase. Pastikan URL project benar, aktif, dan mendukung CORS (${err.message || "NetworkError"}).`,
+        badge: isTimeout ? "TIMEOUT" : "NETWORK ERROR",
         endpoint: resolved.endpoint,
         lastSync: null
       };
